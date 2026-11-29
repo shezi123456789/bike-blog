@@ -15,12 +15,24 @@ export default async function Home() {
   return (
     <main className="max-w-5xl mx-auto px-6 py-16">
       <header className="mb-12 border-b border-garage-border pb-8">
-        <p className="font-data text-xs tracking-[0.3em] text-garage-accent uppercase mb-2">
-          Est. Garage Archive
-        </p>
-        <h1 className="font-display text-5xl md:text-6xl font-bold tracking-tight uppercase">
-          MotoMatrix
-        </h1>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="font-data text-xs tracking-[0.3em] text-garage-accent uppercase mb-2">
+              Est. Garage Archive
+            </p>
+            <h1 className="font-display text-5xl md:text-6xl font-bold tracking-tight uppercase">
+              MotoMatrix
+            </h1>
+          </div>
+
+          <Link
+            href="/admin"
+            className="shrink-0 rounded-lg border border-garage-border px-4 py-2 font-data text-xs uppercase tracking-[0.2em] text-garage-muted hover:border-garage-accent hover:text-garage-accent transition-colors"
+          >
+            Admin Page
+          </Link>
+        </div>
+
         <p className="font-body text-garage-muted mt-3 max-w-md">
           Specs, stories, and everything worth knowing before you throw a leg
           over.

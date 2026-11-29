@@ -2,9 +2,13 @@ import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(request: NextRequest) {
+  console.log("STEP 1: extract route hit");
+
   const { bikeName } = await request.json();
+  console.log("STEP 2: bikeName =", bikeName);
 
   if (!bikeName) {
+    console.log("FAIL: bikeName missing");
     return NextResponse.json(
       { error: "bikeName is required" },
       { status: 400 },
@@ -12,7 +16,10 @@ export async function POST(request: NextRequest) {
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
+  console.log("STEP 3: API key found?", !!apiKey);
+
   if (!apiKey) {
+    console.log("FAIL: GEMINI_API_KEY is missing from .env");
     return NextResponse.json(
       { error: "GEMINI_API_KEY is not configured on the server" },
       { status: 500 },
@@ -40,25 +47,41 @@ export async function POST(request: NextRequest) {
 If you are not confident about a numeric field, use null rather than guessing. Respond with ONLY the JSON object, nothing else.`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-flash-latest",
-      contents: prompt,
-    });
+    console.log("STEP 4: calling Gemini...");
+
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("AI request timed out")), 60000),
+    );
+
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model: "gemini-flash-lite-latest",
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+        },
+      }),
+      timeout,
+    ]);
 
     const rawText = response.text ?? "";
+    console.log("STEP 5: Gemini replied:", rawText);
+
     const cleanedText = rawText.replace(/```json|```/g, "").trim();
 
     try {
       const data = JSON.parse(cleanedText);
+      console.log("STEP 6: success");
       return NextResponse.json(data);
     } catch (err) {
+      console.log("FAIL: could not parse Gemini reply as JSON");
       return NextResponse.json(
         { error: "Failed to parse AI response", raw: rawText },
         { status: 500 },
       );
     }
   } catch (err: any) {
-    // Return the provider error message to aid debugging (safe in preview but avoid leaking in production)
+    console.error("FAIL: GEMINI ERROR:", err);
     const message = err?.message || String(err);
     return NextResponse.json(
       { error: "AI provider error", message },
