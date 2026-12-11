@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
+import Link from "next/link";
 
 export default function EditBikePage() {
   const router = useRouter();
@@ -10,6 +11,8 @@ export default function EditBikePage() {
 
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [error, setError] = useState("");
   const [form, setForm] = useState({
     name: "",
     brand: "",
@@ -22,27 +25,51 @@ export default function EditBikePage() {
     weightKg: "",
     price: "",
     description: "",
+    imageUrl: "",
     status: "draft",
   });
 
   useEffect(() => {
     async function loadBike() {
-      const res = await fetch(`/api/bikes/${id}`);
-      const bike = await res.json();
-      setForm({
-        name: bike.name ?? "",
-        brand: bike.brand ?? "",
-        modelYear: String(bike.modelYear ?? ""),
-        category: bike.category ?? "",
-        engineCc: String(bike.engineCc ?? ""),
-        powerHp: bike.powerHp ? String(bike.powerHp) : "",
-        torqueNm: bike.torqueNm ? String(bike.torqueNm) : "",
-        topSpeedKmh: bike.topSpeedKmh ? String(bike.topSpeedKmh) : "",
-        weightKg: bike.weightKg ? String(bike.weightKg) : "",
-        price: bike.price ? String(bike.price) : "",
-        description: bike.description ?? "",
-        status: bike.status ?? "draft",
-      });
+      try {
+        const res = await fetch(`/api/bikes/${id}`);
+
+        if (res.status === 401) {
+          window.location.href = "/admin-login";
+          return;
+        }
+
+        if (!res.ok) {
+          setLoadFailed(true);
+          setError(
+            res.status === 404
+              ? "This bike no longer exists."
+              : "Could not load this bike.",
+          );
+          setLoadingData(false);
+          return;
+        }
+
+        const bike = await res.json();
+        setForm({
+          name: bike.name ?? "",
+          brand: bike.brand ?? "",
+          modelYear: String(bike.modelYear ?? ""),
+          category: bike.category ?? "",
+          engineCc: String(bike.engineCc ?? ""),
+          powerHp: bike.powerHp ? String(bike.powerHp) : "",
+          torqueNm: bike.torqueNm ? String(bike.torqueNm) : "",
+          topSpeedKmh: bike.topSpeedKmh ? String(bike.topSpeedKmh) : "",
+          weightKg: bike.weightKg ? String(bike.weightKg) : "",
+          price: bike.price ? String(bike.price) : "",
+          description: bike.description ?? "",
+          imageUrl: bike.imageUrl ?? "",
+          status: bike.status ?? "draft",
+        });
+      } catch {
+        setLoadFailed(true);
+        setError("Network error while loading the bike.");
+      }
       setLoadingData(false);
     }
     loadBike();
@@ -59,23 +86,59 @@ export default function EditBikePage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
+    setError("");
 
-    await fetch(`/api/bikes/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
+    try {
+      const res = await fetch(`/api/bikes/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
 
-    setLoading(false);
-    router.push("/admin");
+      if (res.status === 401) {
+        window.location.href = "/admin-login";
+        return;
+      }
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(data?.error || "Could not save changes. Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      router.push("/admin");
+      router.refresh();
+    } catch {
+      setError("Network error. Please try again.");
+      setLoading(false);
+    }
   }
 
   async function handleDelete() {
     const confirmed = confirm("Delete this bike? This cannot be undone.");
     if (!confirmed) return;
 
-    await fetch(`/api/bikes/${id}`, { method: "DELETE" });
-    router.push("/admin");
+    setError("");
+    try {
+      const res = await fetch(`/api/bikes/${id}`, { method: "DELETE" });
+
+      if (res.status === 401) {
+        window.location.href = "/admin-login";
+        return;
+      }
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(data?.error || "Could not delete the bike.");
+        return;
+      }
+
+      router.push("/admin");
+      router.refresh();
+    } catch {
+      setError("Network error. Please try again.");
+    }
   }
 
   const inputClass =
@@ -85,6 +148,20 @@ export default function EditBikePage() {
     return (
       <main className="max-w-lg mx-auto px-6 py-16">
         <p className="font-body text-garage-muted">Loading...</p>
+      </main>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <main className="max-w-lg mx-auto px-6 py-16">
+        <p className="font-body text-red-500">{error}</p>
+        <Link
+          href="/admin"
+          className="mt-4 inline-block text-sm text-garage-accent hover:underline"
+        >
+          ← Back to all bikes
+        </Link>
       </main>
     );
   }
@@ -174,6 +251,13 @@ export default function EditBikePage() {
           onChange={handleChange}
           className={inputClass}
         />
+        <input
+          name="imageUrl"
+          placeholder="Image URL - optional (paste a link)"
+          value={form.imageUrl}
+          onChange={handleChange}
+          className={inputClass}
+        />
         <textarea
           name="description"
           placeholder="Description"
@@ -190,9 +274,11 @@ export default function EditBikePage() {
           onChange={handleChange}
           className={inputClass}
         >
-          <option value="draft">Draft</option>
-          <option value="published">Published</option>
+          <option value="draft">Draft (hidden from the home page)</option>
+          <option value="published">Published (visible on the home page)</option>
         </select>
+
+        {error && <p className="text-sm text-red-500">{error}</p>}
 
         <button
           type="submit"

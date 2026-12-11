@@ -8,6 +8,7 @@ export default function NewBikePage() {
   const [loading, setLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiQuery, setAiQuery] = useState("");
+  const [error, setError] = useState("");
 
   const [form, setForm] = useState({
     name: "",
@@ -22,10 +23,13 @@ export default function NewBikePage() {
     price: "",
     description: "",
     imageUrl: "",
+    status: "draft",
   });
 
   function handleChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
@@ -40,6 +44,10 @@ export default function NewBikePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bikeName: aiQuery }),
       });
+      if (res.status === 401) {
+        window.location.href = "/admin-login";
+        return;
+      }
       const data = await res.json();
 
       if (data.error) {
@@ -71,15 +79,33 @@ export default function NewBikePage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
+    setError("");
 
-    await fetch("/api/bikes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
+    try {
+      const res = await fetch("/api/bikes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
 
-    setLoading(false);
-    router.push("/admin");
+      if (res.status === 401) {
+        window.location.href = "/admin-login";
+        return;
+      }
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(data?.error || "Could not save the bike. Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      router.push("/admin");
+      router.refresh();
+    } catch {
+      setError("Network error. Please try again.");
+      setLoading(false);
+    }
   }
 
   const inputClass =
@@ -209,6 +235,18 @@ export default function NewBikePage() {
           rows={4}
           className={inputClass}
         />
+
+        <select
+          name="status"
+          value={form.status}
+          onChange={handleChange}
+          className={inputClass}
+        >
+          <option value="draft">Draft (hidden from the home page)</option>
+          <option value="published">Published (visible on the home page)</option>
+        </select>
+
+        {error && <p className="text-sm text-red-500">{error}</p>}
 
         <button
           type="submit"

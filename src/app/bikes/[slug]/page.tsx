@@ -3,6 +3,8 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 
+export const dynamic = "force-dynamic";
+
 async function createComment(formData: FormData) {
   "use server";
 

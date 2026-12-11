@@ -1,5 +1,9 @@
 export const ADMIN_COOKIE = "admin_session";
 
+// Login lasts 8 hours. The expiry is signed into the token itself,
+// so an old or stolen cookie stops working even if someone keeps it.
+const SESSION_MS = 8 * 60 * 60 * 1000;
+
 const encoder = new TextEncoder();
 
 async function sign(value: string, secret: string) {
@@ -28,12 +32,22 @@ export function safeEqual(a: string, b: string) {
 export async function createSessionToken() {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (!secret) throw new Error("ADMIN_SESSION_SECRET is not set");
-  return sign("admin", secret);
+
+  const expires = Date.now() + SESSION_MS;
+  const sig = await sign(`admin.${expires}`, secret);
+  return `${expires}.${sig}`;
 }
 
 export async function isValidSessionToken(token?: string) {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (!secret || !token) return false;
-  const expected = await sign("admin", secret);
-  return safeEqual(token, expected);
+
+  const [expiresStr, sig] = token.split(".");
+  if (!expiresStr || !sig) return false;
+
+  const expires = Number(expiresStr);
+  if (!Number.isFinite(expires) || expires < Date.now()) return false;
+
+  const expected = await sign(`admin.${expiresStr}`, secret);
+  return safeEqual(sig, expected);
 }

@@ -1,13 +1,15 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 
+export const maxDuration = 60;
+
 export async function POST(request: NextRequest) {
   console.log("STEP 1: extract route hit");
 
   const { bikeName } = await request.json();
   console.log("STEP 2: bikeName =", bikeName);
 
-  if (!bikeName) {
+  if (typeof bikeName !== "string" || !bikeName.trim() || bikeName.length > 100) {
     console.log("FAIL: bikeName missing");
     return NextResponse.json(
       { error: "bikeName is required" },

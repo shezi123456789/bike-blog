@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { parseBikeInput } from "@/lib/bikeInput";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET() {
@@ -17,35 +18,39 @@ function slugify(brand: string, name: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const body = await request.json();
-
-  const baseSlug = slugify(body.brand, body.name);
-
-  let slug = baseSlug;
-  let counter = 1;
-  while (await prisma.bike.findUnique({ where: { slug } })) {
-    slug = `${baseSlug}-${counter}`;
-    counter++;
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const bike = await prisma.bike.create({
-    data: {
-      name: body.name,
-      slug,
-      brand: body.brand,
-      modelYear: Number(body.modelYear),
-      category: body.category,
-      engineCc: Number(body.engineCc),
-      powerHp: body.powerHp ? Number(body.powerHp) : null,
-      torqueNm: body.torqueNm ? Number(body.torqueNm) : null,
-      topSpeedKmh: body.topSpeedKmh ? Number(body.topSpeedKmh) : null,
-      weightKg: body.weightKg ? Number(body.weightKg) : null,
-      price: body.price ? Number(body.price) : null,
-      description: body.description,
-      imageUrl: body.imageUrl || null,
-      status: "draft",
-    },
-  });
+  const parsed = parseBikeInput(body);
+  if ("error" in parsed) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+  const input = parsed.data;
 
-  return NextResponse.json(bike);
+  const baseSlug = slugify(input.brand, input.name) || "bike";
+
+  try {
+    let slug = baseSlug;
+    let counter = 1;
+    while (await prisma.bike.findUnique({ where: { slug } })) {
+      slug = `${baseSlug}-${counter}`;
+      counter++;
+    }
+
+    const bike = await prisma.bike.create({
+      data: { ...input, slug },
+    });
+
+    return NextResponse.json(bike);
+  } catch (err) {
+    console.error("Create bike failed:", err);
+    return NextResponse.json(
+      { error: "Could not save the bike. Check the server logs." },
+      { status: 500 },
+    );
+  }
 }
